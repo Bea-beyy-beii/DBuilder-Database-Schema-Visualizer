@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DBuilder</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<video id="video" muted playsinline></video>
+<div id="cursor"></div>
+<div id="board">
+  <canvas id="map" width="200" height="130"></canvas>
+  <img src="assets/trash.svg" alt="Trash" id="trash">
+  <div id="world"><svg id="lines"></svg><div id="ghost"></div></div>
+</div>
+<div id="panel">
+  <div id="engines"><button data-engine="sqlite">SQLite</button><button data-engine="postgres">PostgreSQL</button><button data-engine="mysql">MySQL</button></div>
+  <div id="view"><button id="grid">Grid</button><button id="fit">Show all tables</button></div>
+  <button id="camera">Start camera</button>
+  <div id="themes">
+    <button data-pick="navy" title="Navy and yellow"></button>
+    <button data-pick="pink" title="Pink and cream"></button>
+    <button data-pick="purple" title="Purple and green"></button>
+    <button data-pick="mono" title="Black and white"></button>
+  </div>
+  <div id="sync" role="status"><span id="sync-icon"></span><span id="sync-text">Schema saved</span></div>
+  <textarea id="sql" spellcheck="false">CREATE TABLE students (
+  id INTEGER PRIMARY KEY,
+  name TEXT NOT NULL
+);</textarea>
+  <button id="run">Run SQL (Ctrl + Enter)</button>
+  <div id="message">Loading database...</div>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.10.3/sql-wasm.js"></script>
+<script type="module" src="app.js"></script>
+</body>
+</html>
