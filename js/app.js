@@ -6,14 +6,12 @@ import { account } from './backend.js';
 import { SlidingPanel } from './panel.js';
 import { Sidebar } from './sidebar.js';
 import { AuthDialog } from './auth-dialog.js';
-import { selectSegment } from './ui.js';
 
 const $ = id => document.getElementById(id);
 const workspace = new Workspace();
 
-// ---- Panels ----
-new SlidingPanel($('sidebar'), $('show-sidebar'), 'left', workspace);
-new SlidingPanel($('panel'), $('show-panel'), 'right', workspace);
+// ---- Sidebar ----
+new SlidingPanel($('sidebar'), $('show-sidebar'), workspace);
 requestAnimationFrame(() => document.body.classList.add('ready'));    // animate only after the first draw
 
 // ---- Projects and account ----
@@ -75,7 +73,10 @@ async function choose(name) {
       if (source && source !== target) await copyDatabase(source, target);
       await workspace.use(target);
     });
-    selectSegment($('engines'), buttons.find(b => b.dataset.engine === name));
+    buttons.forEach(b => {
+      b.classList.toggle('active', b.dataset.engine === name);
+      b.setAttribute('aria-pressed', b.dataset.engine === name);
+    });
     workspace.say('Now using ' + name + '.');
   } catch (error) {
     workspace.say('Could not load ' + name + ': ' + error.message, true);

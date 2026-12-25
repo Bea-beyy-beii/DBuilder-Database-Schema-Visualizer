@@ -39,7 +39,6 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, h3:focus-visi
 .segments.ready::before { opacity:1; }
 .segments button { position:relative; flex:1 1 0; min-width:0; min-height:36px; padding:0 4px; border-color:transparent; background:none; }
 .segments button.active { color:var(--on-accent); font-weight:bold; }
-.segments.busy::before { animation:breathe .8s ease-in-out infinite alternate; }
 
 /* A row that opens and closes smoothly */
 .reveal { display:grid; grid-template-rows:0fr; visibility:hidden; opacity:0; transition:grid-template-rows .3s var(--slide), opacity .25s, visibility .3s; }

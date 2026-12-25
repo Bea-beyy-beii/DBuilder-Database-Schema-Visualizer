@@ -13,7 +13,7 @@
 <video id="video" muted playsinline></video>
 <div id="cursor"></div>
 
-<!-- Workspace: fills the window, the two panels slide over it -->
+<!-- Workspace: everything left of the tools panel, the sidebar slides over it -->
 <div id="board">
   <canvas id="map" width="200" height="130"></canvas>
   <img src="assets/trash.svg" alt="Trash" id="trash">
@@ -56,22 +56,16 @@
 </aside>
 
 <!-- Right panel: database tools -->
-<button id="show-panel" class="show-panel right" aria-label="Show tools" title="Show tools">
-  <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M15 3v18"/></svg></button>
 <aside id="panel" class="side right" aria-label="Database tools">
-  <div class="side-top">
-    <button data-hide class="icon-button" aria-label="Hide tools" title="Hide tools">
-      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M15 3v18"/></svg></button>
-    <div id="themes">
-      <button data-pick="navy" title="Navy and yellow" aria-label="Navy and yellow"></button>
-      <button data-pick="pink" title="Pink and cream" aria-label="Pink and cream"></button>
-      <button data-pick="purple" title="Purple and green" aria-label="Purple and green"></button>
-      <button data-pick="mono" title="Black and white" aria-label="Black and white"></button>
-    </div>
-  </div>
-  <div id="engines" class="segments"><button data-engine="sqlite">SQLite</button><button data-engine="postgres">PostgreSQL</button><button data-engine="mysql">MySQL</button></div>
+  <div id="engines"><button data-engine="sqlite">SQLite</button><button data-engine="postgres">PostgreSQL</button><button data-engine="mysql">MySQL</button></div>
   <div id="view"><button id="grid" aria-pressed="false">Grid</button><button id="fit">Show all tables</button></div>
   <button id="camera"><span id="camera-light"></span><span id="camera-text">Turn camera on</span></button>
+  <div id="themes">
+    <button data-pick="navy" title="Navy and yellow" aria-label="Navy and yellow"></button>
+    <button data-pick="pink" title="Pink and cream" aria-label="Pink and cream"></button>
+    <button data-pick="purple" title="Purple and green" aria-label="Purple and green"></button>
+    <button data-pick="mono" title="Black and white" aria-label="Black and white"></button>
+  </div>
   <div id="sync" role="status"><span id="sync-icon"></span><span id="sync-text"></span></div>
   <textarea id="sql" spellcheck="false" aria-label="SQL">CREATE TABLE students (
   id INTEGER PRIMARY KEY,

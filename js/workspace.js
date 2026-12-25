@@ -14,7 +14,7 @@ export class Workspace {
     this.zoom = 1;
     this.drag = null;                // one pointer (mouse or one hand)
     this.frame = null;               // two hands
-    this.covered = { left: 0, right: 0 };   // how much of the board the side panels hide
+    this.covered = 0;                // how much of the board's left side the sidebar hides
     this.seen = new Set();           // tables already drawn, so only new ones animate in
     this.onChange = () => {};        // called whenever there is something to save
     this.board = $('board'); this.world = $('world'); this.ghost = $('ghost'); this.trash = $('trash'); this.map = $('map');
@@ -67,7 +67,7 @@ export class Workspace {
     this.render();
   }
 
-  // Where a table made with SQL goes: in rows, clear of the panels and the mini-map
+  // Where a table made with SQL goes: in rows, clear of the sidebar and the mini-map
   freeSpot(i) {
     const space = window.innerWidth - 330 - 320;
     const columns = Math.max(1, Math.min(3, Math.floor((space + 40) / 250)));
@@ -199,10 +199,10 @@ export class Workspace {
     this.pan = { x: screen.x - anchor.x * this.zoom, y: screen.y - anchor.y * this.zoom };
     this.applyView();
   }
-  // The part of the board that no panel covers
+  // The part of the board that the sidebar doesn't cover
   visible() {
-    const { left, right } = this.covered, height = this.board.clientHeight;
-    const width = Math.max(200, this.board.clientWidth - left - right);
+    const left = this.covered, height = this.board.clientHeight;
+    const width = Math.max(200, this.board.clientWidth - left);
     return { left, width, height, center: { x: left + width / 2, y: height / 2 } };
   }
   // Rectangle around every table, in world units

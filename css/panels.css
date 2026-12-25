@@ -1,23 +1,20 @@
-/* Both side panels slide over the workspace, so nothing under them moves */
+/* The sidebar slides over the workspace, so nothing under it moves. The right panel stays put. */
 .side { position:fixed; top:0; bottom:0; z-index:6; display:flex; flex-direction:column; background:var(--panel); font-size:14px; }
-body.ready .side { transition:transform .42s var(--slide), visibility .42s, box-shadow .42s; }
+body.ready .side.left { transition:transform .42s var(--slide), visibility .42s, box-shadow .42s; }
 .side.left { left:0; width:290px; border-right:3px solid var(--strong); box-shadow:4px 0 18px #0004; }
-.side.right { right:0; width:320px; padding:12px; gap:8px; box-shadow:-4px 0 18px #0004; }
+.side.right { right:0; width:320px; padding:12px; gap:8px; }
 .side.closed { visibility:hidden; box-shadow:none; }
 .side.left.closed { transform:translateX(-100%); }
-.side.right.closed { transform:translateX(100%); }
 
 /* The contents follow the panel in, one after another */
-body.ready .side > * { transition:opacity .3s, transform .4s var(--slide); transition-delay:calc(var(--n, 5) * 40ms); }
+body.ready .side.left > * { transition:opacity .3s, transform .4s var(--slide); transition-delay:calc(var(--n, 5) * 40ms); }
 .side > :nth-child(1) { --n:1; } .side > :nth-child(2) { --n:2; } .side > :nth-child(3) { --n:3; } .side > :nth-child(4) { --n:4; }
 .side.closed > * { opacity:0; transition-delay:0s !important; }
 .side.left.closed > * { transform:translateX(-24px); }
-.side.right.closed > * { transform:translateX(24px); }
 
-/* The small buttons that bring a panel back */
+/* The small button that brings the sidebar back */
 .show-panel { position:fixed; top:12px; z-index:5; width:44px; height:44px; display:grid; place-items:center; padding:0; }
 .show-panel.left { left:12px; }
-.show-panel.right { right:12px; }
 body.ready .show-panel { transition:opacity .2s .2s, transform .3s cubic-bezier(.34,1.56,.64,1) .2s, visibility .2s .2s; }
 .show-panel.hidden { opacity:0; transform:scale(.6); visibility:hidden; transition-delay:0s !important; }
 .side-top { display:flex; align-items:center; }
@@ -58,8 +55,8 @@ body.ready .show-panel { transition:opacity .2s .2s, transform .3s cubic-bezier(
 #logout { width:100%; min-height:40px; padding:0 10px; background:var(--border); font-weight:600; text-align:left; }
 
 /* ---- Right panel ---- */
-.right .side-top { justify-content:space-between; }
-#themes { display:flex; gap:8px; }
+.right #engines, .right #view, .right #themes { display:flex; gap:4px; }
+#engines.busy { animation:breathe .8s ease-in-out infinite alternate; }
 #themes button { width:28px; height:28px; padding:0; border:2px solid var(--border); border-radius:50%; }
 #themes button:hover { transform:scale(1.15); }
 #themes button.active { border-color:var(--text); box-shadow:0 0 0 2px var(--text) inset; }
@@ -67,9 +64,8 @@ body.ready .show-panel { transition:opacity .2s .2s, transform .3s cubic-bezier(
 [data-pick="pink"] { background:linear-gradient(135deg,#ffc2d6 50%,#fff6e5 50%) !important; }
 [data-pick="purple"] { background:linear-gradient(135deg,#6b55a8 50%,#bde5c8 50%) !important; }
 [data-pick="mono"] { background:linear-gradient(135deg,#000 50%,#fff 50%) !important; }
-#view { display:flex; gap:4px; }
-#view button { flex:1; min-height:38px; }
-#view button.active { background:var(--accent); color:var(--on-accent); font-weight:bold; }
+#engines button, #view button { flex:1; min-height:38px; padding:0; }
+#engines button.active, #view button.active { background:var(--accent); color:var(--on-accent); font-weight:bold; }
 #camera { display:flex; align-items:center; justify-content:center; gap:10px; min-height:42px; background:var(--strong); color:var(--panel); border-color:transparent; }
 #camera-light { width:9px; height:9px; border-radius:50%; background:currentColor; opacity:.45; }
 #camera.on #camera-light { background:#3ddc97; opacity:1; animation:breathe .9s ease-in-out infinite alternate; }
