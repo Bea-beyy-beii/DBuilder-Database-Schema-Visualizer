@@ -4,35 +4,97 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>DBuilder</title>
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="css/base.css">
+<link rel="stylesheet" href="css/workspace.css">
+<link rel="stylesheet" href="css/panels.css">
+<link rel="stylesheet" href="css/auth.css">
 </head>
 <body>
 <video id="video" muted playsinline></video>
 <div id="cursor"></div>
+
+<!-- Workspace: everything left of the tools panel, the sidebar slides over it -->
 <div id="board">
   <canvas id="map" width="200" height="130"></canvas>
   <img src="assets/trash.svg" alt="Trash" id="trash">
   <div id="world"><svg id="lines"></svg><div id="ghost"></div></div>
 </div>
-<div id="panel">
-  <div id="engines"><button data-engine="sqlite">SQLite</button><button data-engine="postgres">PostgreSQL</button><button data-engine="mysql">MySQL</button></div>
-  <div id="view"><button id="grid">Grid</button><button id="fit">Show all tables</button></div>
-  <button id="camera">Start camera</button>
-  <div id="themes">
-    <button data-pick="navy" title="Navy and yellow"></button>
-    <button data-pick="pink" title="Pink and cream"></button>
-    <button data-pick="purple" title="Purple and green"></button>
-    <button data-pick="mono" title="Black and white"></button>
+
+<!-- Left sidebar: projects and account -->
+<button id="show-sidebar" class="show-panel left" aria-label="Show projects" title="Show projects">
+  <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/></svg></button>
+<aside id="sidebar" class="side left" aria-label="Projects">
+  <div class="side-top">
+    <div id="logo">Your logo</div>
+    <button id="search-toggle" class="icon-button" aria-label="Search projects" title="Search projects" aria-expanded="false">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M16.5 16.5L21 21"/></svg></button>
+    <button data-hide class="icon-button" aria-label="Hide projects" title="Hide projects">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/></svg></button>
   </div>
-  <div id="sync" role="status"><span id="sync-icon"></span><span id="sync-text">Schema saved</span></div>
-  <textarea id="sql" spellcheck="false">CREATE TABLE students (
+  <div id="search-box" class="reveal"><div><input id="search" type="search" placeholder="Search projects" aria-label="Search projects"></div></div>
+  <div>
+    <button id="new-project" aria-expanded="false">New Project
+      <span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span></button>
+    <form id="new-form" class="reveal"><div><input id="project-name" maxlength="30" placeholder="Project name" aria-label="Project name" autocomplete="off"><button class="primary">Add</button></div></form>
+  </div>
+  <h2>Projects</h2>
+  <div class="scroll">
+    <div id="projects"></div>
+    <div id="no-projects">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 14l1.5-3.5a2 2 0 0 1 1.8-1.2H20a2 2 0 0 1 1.9 2.5l-1.5 6a2 2 0 0 1-1.9 1.2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4l2 3h7a2 2 0 0 1 2 2v1.3"/></svg>
+      <span id="no-projects-text"></span>
+    </div>
+    <p id="guest-note" hidden>These are here for this visit only. Log in to save them.</p>
+  </div>
+  <div id="account">
+    <button id="login">Log in / Sign up</button>
+    <div id="account-menu"><div id="account-email"></div><button id="logout">Log out</button></div>
+    <button id="profile" hidden aria-expanded="false" aria-controls="account-menu">
+      <span id="avatar" aria-hidden="true"></span><span id="username"></span>
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg></button>
+  </div>
+</aside>
+
+<!-- Right panel: database tools -->
+<aside id="panel" class="side right" aria-label="Database tools">
+  <div id="engines"><button data-engine="sqlite">SQLite</button><button data-engine="postgres">PostgreSQL</button><button data-engine="mysql">MySQL</button></div>
+  <div id="view"><button id="grid" aria-pressed="false">Grid</button><button id="fit">Show all tables</button></div>
+  <button id="camera"><span id="camera-light"></span><span id="camera-text">Turn camera on</span></button>
+  <div id="themes">
+    <button data-pick="navy" title="Navy and yellow" aria-label="Navy and yellow"></button>
+    <button data-pick="pink" title="Pink and cream" aria-label="Pink and cream"></button>
+    <button data-pick="purple" title="Purple and green" aria-label="Purple and green"></button>
+    <button data-pick="mono" title="Black and white" aria-label="Black and white"></button>
+  </div>
+  <div id="sync" role="status"><span id="sync-icon"></span><span id="sync-text"></span></div>
+  <textarea id="sql" spellcheck="false" aria-label="SQL">CREATE TABLE students (
   id INTEGER PRIMARY KEY,
   name TEXT NOT NULL
 );</textarea>
   <button id="run">Run SQL (Ctrl + Enter)</button>
-  <div id="message">Loading database...</div>
-</div>
+  <div id="message" role="status">Loading database...</div>
+</aside>
+
+<!-- Log in / sign up -->
+<dialog id="auth" aria-labelledby="auth-title">
+  <div id="auth-box">
+    <button id="auth-close" class="icon-button" aria-label="Close"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg></button>
+    <h1 id="auth-title"></h1>
+    <p id="auth-intro"></p>
+    <p id="auth-practice">Practice mode: accounts are not connected yet and disappear on refresh. Don't type a real password.</p>
+    <form id="auth-form">
+      <div id="username-row" class="reveal"><div><label>Username<input id="auth-username" maxlength="30" autocomplete="username"></label></div></div>
+      <label>Email<input id="auth-email" type="email" required autocomplete="email"></label>
+      <label for="auth-password">Password</label>
+      <div id="password-row"><input id="auth-password" type="password" required minlength="6"><button type="button" id="auth-peek" aria-pressed="false">Show</button></div>
+      <p id="auth-message" role="status"></p>
+      <button id="auth-submit" class="primary"></button>
+    </form>
+    <button id="auth-swap"></button>
+  </div>
+</dialog>
+
 <script src="https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.10.3/sql-wasm.js"></script>
-<script type="module" src="app.js"></script>
+<script type="module" src="js/app.js"></script>
 </body>
 </html>
