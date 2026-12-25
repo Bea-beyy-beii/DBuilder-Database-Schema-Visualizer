@@ -1,0 +1,58 @@
+/* ---- Themes: change colors here ---- */
+:root {   /* navy / yellow */
+  --bg:#0f2a43; --line:#ffd166; --accent:#ffd166; --on-accent:#10202e;
+  --panel:#f5f9fc; --text:#10202e; --border:#ccd8e2; --strong:#30526c;
+}
+:root[data-theme="pink"] {
+  --bg:#a8476a; --line:#fff3d6; --accent:#e98fb0; --on-accent:#4a2333;
+  --panel:#fff6e5; --text:#4a2333; --border:#f1d3c4; --strong:#a8476a;
+}
+:root[data-theme="purple"] {
+  --bg:#4d3d7a; --line:#bde5c8; --accent:#bde5c8; --on-accent:#2c2148;
+  --panel:#f4f0fc; --text:#4b3879; --border:#d8cfee; --strong:#6b55a8;
+}
+:root[data-theme="mono"] {
+  --bg:#000000; --line:#ffffff; --accent:#313131; --on-accent:#ffffff;
+  --panel:#ffffff; --text:#111111; --border:#cccccc; --strong:#111111;
+}
+
+* { box-sizing:border-box; }
+[hidden] { display:none !important; }
+body { margin:0; font-family:system-ui,sans-serif; background:var(--bg); color:var(--text); overflow:hidden; --slide:cubic-bezier(.22,1,.36,1); }
+
+/* Buttons and inputs */
+button { font:inherit; border-radius:6px; border:1px solid var(--border); background:var(--panel); color:var(--text); cursor:pointer;
+  transition:background .2s, color .2s, border-color .2s, transform .15s, box-shadow .2s, opacity .2s; }
+button:hover:not(:disabled) { border-color:var(--strong); }
+button:active:not(:disabled) { transform:scale(.97); }
+button:disabled { cursor:default; opacity:.7; }
+button:focus-visible, input:focus-visible, textarea:focus-visible, h3:focus-visible { outline:2px solid var(--strong); outline-offset:2px; }
+.primary { padding:0 14px; min-height:40px; background:var(--strong); color:var(--panel); border-color:transparent; font-weight:600; }
+.icon { width:22px; height:22px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+.icon-button { width:40px; height:40px; display:grid; place-items:center; flex:none; padding:0; border-color:transparent; background:none; }
+.icon-button:hover { background:var(--border); }
+
+/* A group of buttons with a highlight that slides to the active one */
+.segments { position:relative; display:flex; padding:3px; border-radius:9px; background:var(--border); }
+.segments::before { content:""; position:absolute; top:3px; bottom:3px; left:3px; width:calc((100% - 6px) / var(--count, 1)); border-radius:7px;
+  background:var(--accent); opacity:0; transform:translateX(calc(var(--index, 0) * 100%)); transition:transform .32s var(--slide), background .2s; }
+.segments.ready::before { opacity:1; }
+.segments button { position:relative; flex:1 1 0; min-width:0; min-height:36px; padding:0 4px; border-color:transparent; background:none; }
+.segments button.active { color:var(--on-accent); font-weight:bold; }
+.segments.busy::before { animation:breathe .8s ease-in-out infinite alternate; }
+
+/* A row that opens and closes smoothly */
+.reveal { display:grid; grid-template-rows:0fr; visibility:hidden; opacity:0; transition:grid-template-rows .3s var(--slide), opacity .25s, visibility .3s; }
+.reveal > div { min-height:0; overflow:hidden; }
+.reveal.open { grid-template-rows:1fr; visibility:visible; opacity:1; }
+
+.pop { animation:rise .3s var(--slide); }
+.shake { animation:shake .35s; }
+@keyframes rise { from { opacity:0; transform:translateY(8px); } }
+@keyframes shake { 25% { transform:translateX(-7px); } 50% { transform:translateX(6px); } 75% { transform:translateX(-4px); } }
+@keyframes breathe { to { opacity:.45; } }
+@keyframes spin { to { transform:rotate(360deg); } }
+
+@media (prefers-reduced-motion:reduce) {
+  *, *::before, *::after { animation-duration:.01ms !important; animation-delay:0s !important; animation-iteration-count:1 !important; transition-duration:.01ms !important; transition-delay:0s !important; }
+}

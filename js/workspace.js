@@ -1,4 +1,6 @@
 // Drawing and interactions. Points are screen positions: {x, y}.
+import { DIALECTS, dialectOf, createTableSql, copyDatabase, SnapshotSource } from './database.js';
+import { element, icon, replay, selectSegment } from './ui.js';
 const $ = id => document.getElementById(id);
 const rect = (a, b) => ({ x: Math.min(a.x, b.x), y: Math.min(a.y, b.y),
   width: Math.abs(a.x - b.x), height: Math.abs(a.y - b.y) });
@@ -7,33 +9,39 @@ export class Workspace {
   constructor() {
     this.database = null;
     this.tables = [];
-    this.boxes = {};                 // table name -> {x, y, width, height}
+    this.boxes = {};                 // table name -> {x, y, width, height, note, flipped, side, syntax}
     this.pan = { x: 0, y: 0 };
     this.zoom = 1;
     this.drag = null;                // one pointer (mouse or one hand)
     this.frame = null;               // two hands
+    this.covered = { left: 0, right: 0 };   // how much of the board the side panels hide
+    this.seen = new Set();           // tables already drawn, so only new ones animate in
+    this.onChange = () => {};        // called whenever there is something to save
     this.board = $('board'); this.world = $('world'); this.ghost = $('ghost'); this.trash = $('trash'); this.map = $('map');
   }
-  say(text) { $('message').textContent = text; }
+  say(text, isError = false) {
+    $('message').textContent = text;
+    $('message').classList.toggle('error', isError);
+    replay($('message'), 'pop');
+  }
 
   // Runs a database action, shows the result, then redraws
   async attempt(action) {
+    let worked = false;
     try {
       this.say(await action() || 'Done.');
-      this.markChanged();
-    } catch (error) { this.say('Error: ' + error.message); }
+      worked = true;
+    } catch (error) { this.say('Error: ' + error.message, true); }
     await this.refresh();
+    if (worked) this.markChanged();        // after refresh, so the newest tables get saved
   }
-  // Animation only for now. Call your real database save from here later.
-  markChanged() {
-    const sync = $('sync');
-    sync.classList.add('syncing');
-    $('sync-text').textContent = 'Syncing changes...';
-    clearTimeout(this.syncTimer);
-    this.syncTimer = setTimeout(() => {
-      sync.classList.remove('syncing');
-      $('sync-text').textContent = 'Schema saved';
-    }, 1200);
+  markChanged() { this.onChange(); }
+  // Replaces everything on screen with a saved project
+  async load(snapshot) {
+    if (!this.database) throw new Error('No database is loaded yet.');
+    this.seen.clear();
+    await copyDatabase(new SnapshotSource(snapshot), this.database);
+    await this.use(this.database);
   }
   async use(database) {
     this.cancel();
@@ -55,10 +63,16 @@ export class Workspace {
     const added = names.filter(n => !this.boxes[n]);
     if (gone.length === 1 && added.length === 1) this.boxes[added[0]] = this.boxes[gone[0]];
     gone.forEach(n => delete this.boxes[n]);
-    this.tables.forEach((t, i) => this.boxes[t.name] ??= { x: 30 + (i % 3) * 250, y: 90 + Math.floor(i / 3) * 220 });
+    this.tables.forEach((t, i) => this.boxes[t.name] ??= this.freeSpot(i));
     this.render();
   }
 
+  // Where a table made with SQL goes: in rows, clear of the panels and the mini-map
+  freeSpot(i) {
+    const space = window.innerWidth - 330 - 320;
+    const columns = Math.max(1, Math.min(3, Math.floor((space + 40) / 250)));
+    return { x: 330 + (i % columns) * 250, y: 160 + Math.floor(i / columns) * 220 };
+  }
   createTable({ x, y, width, height }) {
     let n = 1;
     while (this.tables.some(t => t.name.toLowerCase() === 'table_' + n)) n++;
@@ -76,11 +90,13 @@ export class Workspace {
     if (!el) return;
     if (el === this.map) return this.jump(point);
     if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') return el.focus();
-    if (el.tagName === 'BUTTON') return el.click();
+    const button = el.closest('button');
+    if (button) return button.click();
+    if (el.closest('.sql')) return;                // leave the SQL text free to select
     const card = el.closest('.table');
     // Only empty space pans, so grabbing a table always moves just that table
     if (shift && !card) this.drag = { kind: 'pan', start: point, origin: { ...this.pan } };
-    else if (el.dataset.linkable && !shift) this.drag = { kind: 'link', from: { table: card.dataset.name, column: el.dataset.column } };
+    else if (el.dataset.linkable && !shift) this.drag = { kind: 'link', start: point, from: { table: card.dataset.name, column: el.dataset.column } };
     else if (card) {
       const name = card.dataset.name;
       this.drag = { kind: 'move', start: point, name, origin: { ...this.boxes[name] } };
@@ -104,11 +120,16 @@ export class Workspace {
   release(point) {
     const d = this.drag;
     if (!d) return;
-    if (d.kind === 'move' && this.overTrash(point)) {
+    const still = Math.hypot(point.x - d.start.x, point.y - d.start.y) < 6;
+    if (still && (d.kind === 'move' || d.kind === 'link')) {      // a click, not a drag
+      const name = d.name ?? d.from.table;
+      if (d.kind === 'move') { this.boxes[name] = d.origin; this.updateCard(name); }
+      this.flip(name);
+    } else if (d.kind === 'move' && this.overTrash(point)) {
       this.boxes[d.name] = d.origin;          // stays put if the delete is refused
       this.deleteTable(d.name);
     } else if (d.kind === 'move') {
-      if (point.x !== d.start.x || point.y !== d.start.y) this.markChanged();
+      this.markChanged();
     } else if (d.kind === 'link') {
       const el = document.elementFromPoint(point.x, point.y);
       if (el?.dataset.column) {
@@ -141,12 +162,15 @@ export class Workspace {
   startFrame(a, b) {
     this.cancel();
     const middle = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
-    const card = [middle, a, b].map(p => document.elementFromPoint(p.x, p.y)?.closest('.table')).find(Boolean);
+    const under = [middle, a, b].map(p => document.elementFromPoint(p.x, p.y));
+    if (under[0]?.closest('.side, dialog')) return;       // the hands are over a panel
+    const card = under.map(el => el?.closest('.table')).find(Boolean);
     this.frame = { span: rect(a, b), box: rect(a, b), name: card?.dataset.name,
       size: card && { width: card.offsetWidth, height: card.offsetHeight } };
   }
   updateFrame(a, b) {
     const f = this.frame;
+    if (!f) return;
     f.box = rect(a, b);
     if (!f.name) return this.preview(f.box);
     Object.assign(this.boxes[f.name], {
@@ -175,6 +199,12 @@ export class Workspace {
     this.pan = { x: screen.x - anchor.x * this.zoom, y: screen.y - anchor.y * this.zoom };
     this.applyView();
   }
+  // The part of the board that no panel covers
+  visible() {
+    const { left, right } = this.covered, height = this.board.clientHeight;
+    const width = Math.max(200, this.board.clientWidth - left - right);
+    return { left, width, height, center: { x: left + width / 2, y: height / 2 } };
+  }
   // Rectangle around every table, in world units
   bounds(extra = []) {
     const boxes = [...this.world.querySelectorAll('.table')].map(c =>
@@ -186,9 +216,9 @@ export class Workspace {
   }
   showAll() {
     if (!this.tables.length) return this.zoomTo(1, { x: 0, y: 0 }, { x: 0, y: 0 });
-    const b = this.bounds(), w = this.board.clientWidth, h = this.board.clientHeight;
-    this.zoomTo(Math.min(1, (w - 80) / b.width, (h - 200) / b.height),
-      { x: b.x + b.width / 2, y: b.y + b.height / 2 }, { x: w / 2, y: h / 2 });
+    const b = this.bounds(), v = this.visible();
+    this.zoomTo(Math.min(1, (v.width - 80) / b.width, (v.height - 200) / b.height),
+      { x: b.x + b.width / 2, y: b.y + b.height / 2 }, v.center);
   }
   drawMap() {
     const pen = this.map.getContext('2d');
@@ -208,12 +238,12 @@ export class Workspace {
   jump(point) {                                // click or pinch the map to go there
     const r = this.map.getBoundingClientRect(), m = this.mapView;
     const target = { x: m.x + (point.x - r.left) / m.scale, y: m.y + (point.y - r.top) / m.scale };
-    this.zoomTo(this.zoom, target, { x: this.board.clientWidth / 2, y: this.board.clientHeight / 2 });
+    this.zoomTo(this.zoom, target, this.visible().center);
   }
 
   // ---- Drawing ----
   updateCard(name) {
-    const card = [...this.world.querySelectorAll('.table')].find(c => c.dataset.name === name);
+    const card = this.findCard(name);
     const { x, y, width, height } = this.boxes[name];
     Object.assign(card.style, { left: x + 'px', top: y + 'px' });
     if (width) card.style.width = width + 'px';
@@ -226,53 +256,149 @@ export class Workspace {
     Object.assign(this.ghost.style, { display: 'block', left: p.x + 'px', top: p.y + 'px',
       width: width / this.zoom + 'px', height: height / this.zoom + 'px' });
   }
-  element(tag, className, text = '') {
-    const el = document.createElement(tag);
-    el.className = className;
-    el.textContent = text;
-    return el;
+  findCard(name) { return [...this.world.querySelectorAll('.table')].find(c => c.dataset.name === name); }
+
+  // Turns a table over: columns on the front, SQL and notes on the back
+  flip(name) {
+    const card = this.findCard(name), box = this.boxes[name];
+    if (!card) return;
+    box.flipped = !box.flipped;
+    if (box.flipped) this.placeBack(card);
+    card.classList.toggle('flipped', box.flipped);
   }
+  // The back is wider than the front, so slide it sideways if a panel would cover it
+  placeBack(card) {
+    const v = this.visible(), half = card.querySelector('.back').offsetWidth / 2;
+    const middle = card.offsetLeft + card.offsetWidth / 2;
+    const min = this.toWorld({ x: v.left + 12, y: 0 }).x + half;
+    const max = this.toWorld({ x: v.left + v.width - 12, y: 0 }).x - half;
+    const wanted = Math.max(min, Math.min(max, middle));
+    const reach = half + card.offsetWidth / 2 - 40;             // always stay on top of the table
+    card.style.setProperty('--shift', Math.max(-reach, Math.min(reach, wanted - middle)) + 'px');
+  }
+
   card(table) {
-    const { x, y, width, height } = this.boxes[table.name];
-    const card = this.element('div', 'table');
+    const { x, y, width, height, flipped } = this.boxes[table.name];
+    const card = element('div', 'table');
     card.dataset.name = table.name;
     Object.assign(card.style, { left: x + 'px', top: y + 'px' });
     if (width) card.style.width = width + 'px';
     if (height) card.style.minHeight = height + 'px';
-    card.append(this.element('h3', '', table.name));
+    card.classList.toggle('flipped', Boolean(flipped));
+    const inner = element('div', 'flip');
+    inner.append(this.front(table), this.back(table));
+    card.append(inner);
+    return card;
+  }
+  title(table, label) {
+    const title = element('h3', '', table.name);
+    Object.assign(title, { tabIndex: 0, title: label });
+    title.setAttribute('role', 'button');
+    title.setAttribute('aria-label', `${table.name}: ${label}`);
+    title.onkeydown = e => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      e.preventDefault();
+      this.flip(table.name);
+    };
+    return title;
+  }
+  front(table) {
+    const front = element('div', 'front');
+    front.append(this.title(table, 'click to see its SQL and notes'));
     for (const c of table.columns) {
       const foreign = table.keys.some(k => k.from === c.name);
-      const row = this.element('div', 'col', `${c.name} : ${c.type}${c.pk ? ' (PK)' : ''}${foreign ? ' (FK)' : ''}`);
+      const row = element('div', 'col', `${c.name} : ${c.type}${c.pk ? ' (PK)' : ''}${foreign ? ' (FK)' : ''}`);
       row.dataset.column = c.name;
       if (!c.pk && !foreign) row.dataset.linkable = 'yes';    // other rows move the table
-      card.append(row);
+      front.append(row);
     }
-    const input = this.element('input', '');
+    const input = element('input');
     input.placeholder = 'name TYPE, then Enter';
+    input.setAttribute('aria-label', 'Add a column to ' + table.name);
     input.onkeydown = e => {
       if (e.key === 'Enter' && input.value.trim()) this.attempt(() => this.database.addColumn(table.name, input.value));
     };
-    card.append(input);
-    return card;
+    front.append(input);
+    return front;
+  }
+  back(table) {
+    const box = this.boxes[table.name];
+    const back = element('div', 'back'), bar = element('div', 'bar');
+    const title = this.title(table, 'click to turn back');
+    title.append(icon('back'));
+
+    // SQL side: the same table in each database's syntax
+    const sql = element('pre', 'sql');
+    const syntax = element('div', 'segments syntax');
+    const showSyntax = name => {
+      sql.textContent = createTableSql(table, this.tables, name);
+      selectSegment(syntax, syntax.querySelector(`[data-syntax="${name}"]`));
+    };
+    for (const [name, { label }] of Object.entries(DIALECTS)) {
+      const button = element('button', '', label);
+      button.dataset.syntax = name;
+      button.onclick = () => { showSyntax(this.boxes[table.name].syntax = name); replay(sql, 'pop'); };
+      syntax.append(button);
+    }
+    showSyntax(box.syntax ?? dialectOf(this.database));
+    const hint = element('p', 'hint', 'UNIQUE, DEFAULT and CHECK are not shown yet.');
+
+    // Notes side
+    const note = element('textarea', 'note');
+    note.placeholder = 'Write what you want to remember about this table';
+    note.setAttribute('aria-label', 'Notes for ' + table.name);
+    note.value = box.note ?? '';
+    note.oninput = () => { this.boxes[table.name].note = note.value; this.markChanged(); };
+
+    const sides = element('div', 'segments sides');
+    const showSide = side => {
+      back.dataset.side = side;
+      selectSegment(sides, sides.querySelector(`[data-side="${side}"]`));
+    };
+    for (const [side, picture, label] of [['notes', 'note', 'Show notes'], ['sql', 'code', 'Show SQL']]) {
+      const button = element('button');
+      button.dataset.side = side;
+      button.title = label;
+      button.setAttribute('aria-label', label);
+      button.append(icon(picture));
+      button.onclick = () => showSide(this.boxes[table.name].side = side);
+      sides.append(button);
+    }
+    showSide(box.side ?? 'sql');
+
+    bar.append(syntax, element('strong', 'notes-title', 'Notes'), sides);
+    back.append(title, bar, sql, hint, note);
+    return back;
   }
   render() {
     this.world.querySelectorAll('.table').forEach(el => el.remove());
     this.world.append(...this.tables.map(t => this.card(t)));
+    let delay = 0;
+    this.tables.forEach(t => {
+      const card = this.findCard(t.name);
+      if (!this.seen.has(t.name)) {                // new tables fade in one after another
+        card.style.animationDelay = Math.min(delay++, 8) * 50 + 'ms';
+        card.classList.add('new');
+      }
+      if (this.boxes[t.name].flipped) this.placeBack(card);
+    });
+    this.seen = new Set(this.tables.map(t => t.name));
     this.drawLines();
     this.drawMap();
   }
   drawLines() {
     const cards = [...this.world.querySelectorAll('.table')];
+    // Measured inside the world, so flipping or zooming never bends a line
     const row = (table, column) => {
       const card = cards.find(c => c.dataset.name.toLowerCase() === table.toLowerCase());
       const all = [...(card?.querySelectorAll('.col') ?? [])];
-      return all.find(r => !column || r.dataset.column.toLowerCase() === column.toLowerCase())?.getBoundingClientRect();
+      const found = all.find(r => !column || r.dataset.column.toLowerCase() === column.toLowerCase());
+      return found && { left: card.offsetLeft, right: card.offsetLeft + card.offsetWidth,
+        middle: card.offsetTop + found.offsetTop + found.offsetHeight / 2 };
     };
-    const o = this.world.getBoundingClientRect();
     $('lines').innerHTML = this.tables.flatMap(t => t.keys.map(k => {
       const a = row(t.name, k.from), b = row(k.table, k.to);
-      return a && b ? `<line x1="${(a.right - o.left) / this.zoom}" y1="${(a.top + a.height / 2 - o.top) / this.zoom}"
-        x2="${(b.left - o.left) / this.zoom}" y2="${(b.top + b.height / 2 - o.top) / this.zoom}" stroke="#ffd166" stroke-width="2"/>` : '';
+      return a && b ? `<line x1="${a.right}" y1="${a.middle}" x2="${b.left}" y2="${b.middle}" stroke-width="2"/>` : '';
     })).join('');
   }
 }

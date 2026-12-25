@@ -1,6 +1,6 @@
 // One class per database. They share the same methods, so Workspace works with any of them.
 const PGLITE = 'https://cdn.jsdelivr.net/npm/@electric-sql/pglite@0.5.17/dist/index.js';
-const MARIADB = './vendor/mariadb/index.mjs';
+const MARIADB = '../vendor/mariadb/index.mjs';
 const format = (fields, rows) => [fields, ...rows.map(r => fields.map(f => r[f]))].map(r => r.join(' | ')).join('\n');
 
 class SchemaDatabase {
@@ -169,6 +169,55 @@ function convertType(type, target, isKey) {
   return 'TEXT';
 }
 
+// The lines inside CREATE TABLE ( ... ), written for the target database
+function columnLines(table, target, quote) {
+  const primary = table.columns.filter(c => c.pk);
+  let auto = null;                         // the column that numbers itself, if there is one
+  const columns = table.columns.map(c => {
+    const isKey = c.pk || table.keys.some(k => k.from === c.name);
+    c.newType = convertType(c.type, target, isKey);
+    if (c.pk && primary.length === 1 && /INT$/.test(c.newType)) {
+      auto = c.name;
+      return `${quote(c.name)} ${target.idColumn.replace('id ', '')}`;
+    }
+    return `${quote(c.name)} ${c.newType}${c.notnull ? ' NOT NULL' : ''}`;
+  });
+  if (primary.length && !auto) columns.push(`PRIMARY KEY (${primary.map(c => quote(c.name)).join(', ')})`);
+  return { columns, auto };
+}
+function keyTarget(key, tables) {
+  const parent = tables.find(t => t.name.toLowerCase() === key.table.toLowerCase());
+  return { parent, to: key.to ?? parent?.columns.find(c => c.pk)?.name };
+}
+
+// ---- Showing the same table in each database's syntax ----
+export const DIALECTS = {                  // never connected, only used to write SQL
+  sqlite: { label: 'SQLite', database: new SQLiteDatabase() },
+  postgres: { label: 'Postgres', database: new PostgresDatabase() },
+  mysql: { label: 'MySQL', database: new MySQLDatabase() }
+};
+export const dialectOf = database => Object.keys(DIALECTS).find(k => database?.constructor === DIALECTS[k].database.constructor);
+
+const RESERVED = /^(all|and|as|check|column|create|default|delete|desc|from|group|index|insert|key|limit|not|null|order|primary|references|select|set|table|to|union|unique|update|user|values|where)$/;
+export function createTableSql(table, tables, dialect) {
+  const target = DIALECTS[dialect].database;
+  const q = name => /^[a-z_][a-z0-9_]*$/.test(name) && !RESERVED.test(name) ? name : target.quote(name);
+  const lines = columnLines(structuredClone(table), target, q).columns
+    .map(line => dialect === 'mysql' ? line : line.replace(/ INT\b/, ' INTEGER'));     // the usual spelling there
+  for (const key of table.keys) {
+    const { parent, to } = keyTarget(key, tables);
+    if (parent && to) lines.push(`FOREIGN KEY (${q(key.from)})\n    REFERENCES ${q(parent.name)} (${q(to)})`);
+  }
+  return `CREATE TABLE ${q(table.name)} (\n  ${lines.join(',\n  ')}\n);`;
+}
+
+// Lets a saved project be copied into a database, as if it were a database itself
+export class SnapshotSource {
+  constructor({ tables, boxes, rows }) { Object.assign(this, { saved: tables, boxes: boxes ?? {}, savedRows: rows ?? {} }); }
+  async tables() { return structuredClone(this.saved); }
+  async data(table) { return this.savedRows[table.name] ?? []; }
+}
+
 export async function copyDatabase(source, target) {
   const tables = await source.tables();
   await target.clear();
@@ -176,18 +225,7 @@ export async function copyDatabase(source, target) {
 
   // 1. Tables and rows first, foreign keys after, so the order never matters
   for (const table of tables) {
-    const primary = table.columns.filter(c => c.pk);
-    let auto = null;
-    const columns = table.columns.map(c => {
-      const isKey = c.pk || table.keys.some(k => k.from === c.name);
-      c.newType = convertType(c.type, target, isKey);
-      if (c.pk && primary.length === 1 && /INT$/.test(c.newType)) {
-        auto = c.name;
-        return `${q(c.name)} ${target.idColumn.replace('id ', '')}`;
-      }
-      return `${q(c.name)} ${c.newType}${c.notnull ? ' NOT NULL' : ''}`;
-    });
-    if (primary.length && !auto) columns.push(`PRIMARY KEY (${primary.map(c => q(c.name)).join(', ')})`);
+    const { columns, auto } = columnLines(table, target, q);
     await target.run(`CREATE TABLE ${q(table.name)} (${columns.join(', ')})`);
 
     for (const row of await source.data(table)) {
@@ -204,8 +242,7 @@ export async function copyDatabase(source, target) {
   // 2. Foreign keys
   for (const table of tables) {
     for (const key of table.keys) {
-      const parent = tables.find(t => t.name.toLowerCase() === key.table.toLowerCase());
-      const to = key.to ?? parent?.columns.find(c => c.pk)?.name;
+      const { parent, to } = keyTarget(key, tables);
       if (parent && to) await target.addForeignKey({ table: table.name, column: key.from }, { table: parent.name, column: to });
     }
   }
