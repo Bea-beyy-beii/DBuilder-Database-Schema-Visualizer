@@ -23,6 +23,7 @@ export async function takeSnapshot(database) {
 }
 
 // Keeps projects until the page is refreshed. Used when nobody is logged in.
+// Keeps projects until the page is refreshed. Used when nobody is logged in.
 export class MemoryProjects {
   items = [];
   async list() { return this.items.map(({ id, name }) => ({ id, name })); }
@@ -91,7 +92,11 @@ export class ProjectManager {
   }
   async show(snapshot, project) {
     this.current = null;               // if loading fails, nothing can be saved over a project
-    await this.workspace.load(snapshot);
+        try { await this.workspace.load(snapshot); }
+    catch (error) {
+      await this.workspace.load(EMPTY);  // leave nothing behind that looks like unsaved tables
+      throw error;
+    }
     this.current = project;
     this.dirty = false;
     this.state = 'saved';

@@ -1,7 +1,7 @@
 import { supabase } from './supabase.js';
 
 export const account = {
-  connected: true,             
+  connected: true,
 
   // Returns { username, email }, or null if the user must confirm their email first
   async signUp({ username, email, password }) {
@@ -30,6 +30,7 @@ export const account = {
     if (error) throw new Error(error.message);
   },
 
+  // Called when the page opens. Returns { username, email }, or null if nobody is logged in
   async currentUser() {
     const { data, error } = await supabase.auth.getSession();
     if (error) throw new Error(error.message);
@@ -42,27 +43,37 @@ export const account = {
 // The projects of the logged-in user. See takeSnapshot() in projects.js for what a snapshot holds.
 export class SavedProjects {
 
-  // Returns [{ id, name }, ...], newest first
+  // Returns [{ id, name, engine }, ...], newest first
   async list() {
     const { data, error } = await supabase
       .from('projects')
-      .select('project_id, project_name')
+      .select('project_id, project_name, engine_used')
       .order('project_id', { ascending: false });
     if (error) throw new Error(error.message);
-    return data.map(row => ({ id: row.project_id, name: row.project_name }));
+    return data.map(row => ({ id: row.project_id, name: row.project_name, engine: row.engine_used }));
   }
 
-  // Returns { id, name }
+  // Returns { id, name, engine }
   async create(name) {
     const { data, error } = await supabase
       .from('projects')
       .insert({ project_name: name })
-      .select('project_id, project_name')
+      .select('project_id, project_name, engine_used')
       .single();
     if (error) throw new Error(error.message);
-    return { id: data.project_id, name: data.project_name };
+    return { id: data.project_id, name: data.project_name, engine: data.engine_used };
   }
 
+  // Remembers which engine a project uses
+  async setEngine(id, engine) {
+    const { error } = await supabase
+      .from('projects')
+      .update({ engine_used: engine })
+      .eq('project_id', id);
+    if (error) throw new Error(error.message);
+  }
+
+  // Returns a snapshot: { tables, boxes, rows }
   async load(id) {
     const { data, error } = await supabase
       .from('schema_tables')
