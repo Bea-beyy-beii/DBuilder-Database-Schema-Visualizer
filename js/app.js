@@ -164,7 +164,7 @@ $('camera').onclick = async () => {
     cameraOn = true;
     button.classList.add('on');
     label.textContent = 'Turn camera off';
-    workspace.say('Camera is on. To flip a table, hold a peace sign over it.');
+    workspace.say('Camera is on. Make a peace sign over a table to flip it.');
   } catch (error) {
     hands?.stop();
     label.textContent = 'Turn camera on';

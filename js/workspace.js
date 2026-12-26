@@ -267,12 +267,7 @@ export class Workspace {
     if (box.flipped) this.placeBack(card);
     card.classList.toggle('flipped', box.flipped);
   }
-  // Highlights the table under a point and returns its name. No point: clears the highlight.
-  aim(point) {
-    const card = point && document.elementFromPoint(point.x, point.y)?.closest('.table');
-    this.world.querySelectorAll('.table').forEach(c => c.classList.toggle('aimed', c === card));
-    return card?.dataset.name;
-  }
+  tableAt(point) { return document.elementFromPoint(point.x, point.y)?.closest('.table')?.dataset.name; }
   // The back is wider than the front, so slide it sideways if a panel would cover it
   placeBack(card) {
     const v = this.visible(), half = card.querySelector('.back').offsetWidth / 2;

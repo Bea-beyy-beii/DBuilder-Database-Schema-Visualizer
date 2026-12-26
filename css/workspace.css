@@ -13,7 +13,6 @@
 .table.flipped { z-index:3; }
 .flip { position:relative; display:grid; transform-style:preserve-3d; transition:transform .55s cubic-bezier(.4,.1,.2,1); }
 .flipped .flip { transform:rotateY(180deg); }
-.aimed:not(.flipped) .front, .aimed.flipped .back { outline:3px solid #ffd166; outline-offset:4px; border-radius:6px; }   /* a peace sign is over it */
 .front, .back { background:var(--panel); border-radius:6px; backface-visibility:hidden; -webkit-backface-visibility:hidden; transition:visibility 0s .27s, box-shadow .2s; }
 .flipped .front, .table:not(.flipped) .back { visibility:hidden; }
 .front:hover { box-shadow:0 4px 16px #0004; }
