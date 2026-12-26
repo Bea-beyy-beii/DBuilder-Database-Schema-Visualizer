@@ -42,9 +42,29 @@ export const account = {
 
 // The projects of the logged-in user. See takeSnapshot() in projects.js for what a snapshot holds.
 export class SavedProjects {
-  temporary = new MemoryProjects();      // replaced in task 3
-  async list() { return this.temporary.list(); }
-  async create(name) { return this.temporary.create(name); }
-  async load(id) { return this.temporary.load(id); }
-  async save(id, snapshot) { return this.temporary.save(id, snapshot); }
+  snapshots = new Map();      // temporary, replaced in task 4
+
+  // Returns [{ id, name }, ...], newest first
+  async list() {
+    const { data, error } = await supabase
+      .from('projects')
+      .select('project_id, project_name')
+      .order('project_id', { ascending: false });
+    if (error) throw new Error(error.message);
+    return data.map(row => ({ id: row.project_id, name: row.project_name }));
+  }
+
+  // Returns { id, name }
+  async create(name) {
+    const { data, error } = await supabase
+      .from('projects')
+      .insert({ project_name: name })
+      .select('project_id, project_name')
+      .single();
+    if (error) throw new Error(error.message);
+    return { id: data.project_id, name: data.project_name };
+  }
+
+  async load(id) { return this.snapshots.get(id) ?? { tables: [], boxes: {}, rows: {} }; }
+  async save(id, snapshot) { this.snapshots.set(id, snapshot); }
 }
