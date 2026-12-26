@@ -69,8 +69,21 @@ body.ready .show-panel { transition:opacity .2s .2s, transform .3s cubic-bezier(
 #camera { display:flex; align-items:center; justify-content:center; gap:10px; min-height:42px; background:var(--strong); color:var(--panel); border-color:transparent; }
 #camera-light { width:9px; height:9px; border-radius:50%; background:currentColor; opacity:.45; }
 #camera.on #camera-light { background:#3ddc97; opacity:1; animation:breathe .9s ease-in-out infinite alternate; }
-#sql { flex:1; min-height:80px; resize:none; padding:8px; border:3px solid var(--border); border-radius:12px; font:14px monospace; transition:border-color .2s; }
+/* SQL editor: the colored text sits exactly behind the see-through textarea, so both need the same shape */
+#editor { position:relative; flex:1; min-height:80px; }
+#sql, #sql-colors { position:absolute; inset:0; width:100%; height:100%; margin:0; padding:8px; border:3px solid var(--border); border-radius:12px;
+  font:14px/1.45 ui-monospace,Consolas,monospace; tab-size:2; white-space:pre-wrap; overflow-wrap:break-word; scrollbar-gutter:stable; transition:border-color .2s; }
+#sql { resize:none; overflow-y:auto; background:none; color:transparent; caret-color:#111; }
+#sql::selection { background:#8ab4f866; color:transparent; }
 #sql:focus { outline:none; border-color:var(--strong); }
+#sql-colors { overflow:hidden; border-color:transparent; background:#fff; color:#1f2328; }
+.sql-keyword { color:#0b4fc4; font-weight:bold; }
+.sql-type { color:#8a2ca8; }
+.sql-function { color:#00707a; }
+.sql-string { color:#0b7a2b; }
+.sql-number { color:#b3400e; }
+.sql-name { color:#8a5a00; }
+.sql-comment { color:#667080; font-style:italic; }
 #run { min-height:42px; background:var(--accent); color:var(--on-accent); border-color:transparent; }
 #run.busy { animation:breathe .5s ease-in-out infinite alternate; }
 #message { white-space:pre-wrap; max-height:35%; overflow:auto; overflow-wrap:anywhere; }

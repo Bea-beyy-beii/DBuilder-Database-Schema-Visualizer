@@ -6,6 +6,7 @@ import { account } from './backend.js';
 import { SlidingPanel } from './panel.js';
 import { Sidebar } from './sidebar.js';
 import { AuthDialog } from './auth-dialog.js';
+import { SqlEditor } from './editor.js';
 
 const $ = id => document.getElementById(id);
 const workspace = new Workspace();
@@ -109,6 +110,7 @@ $('run').onclick = async () => {
   });
   $('run').classList.remove('busy');
 };
+new SqlEditor($('sql'), $('sql-colors'));
 $('sql').onkeydown = e => { if (e.ctrlKey && e.key === 'Enter') $('run').click(); };
 
 // ---- View ----
@@ -162,6 +164,7 @@ $('camera').onclick = async () => {
     cameraOn = true;
     button.classList.add('on');
     label.textContent = 'Turn camera off';
+    workspace.say('Camera is on. To flip a table, hold a peace sign over it.');
   } catch (error) {
     hands?.stop();
     label.textContent = 'Turn camera on';
