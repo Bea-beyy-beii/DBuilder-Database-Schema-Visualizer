@@ -28,6 +28,11 @@ export class HandController {
       return line;
     });
     document.body.append(layer);
+    // Fills up while a peace sign is held over a table
+    this.ring = document.createElement('div');
+    this.ring.style.cssText = 'position:fixed;width:52px;height:52px;margin:-26px;border-radius:50%;display:none;pointer-events:none;z-index:9;' +
+      'mask:radial-gradient(closest-side,#0000 78%,#000 80%);-webkit-mask:radial-gradient(closest-side,#0000 78%,#000 80%)';
+    document.body.append(this.ring);
   }
   async start() {
     const files = await FilesetResolver.forVisionTasks(VISION + '/wasm');
@@ -46,6 +51,7 @@ export class HandController {
     this.video.srcObject?.getTracks().forEach(track => track.stop());   // turns the camera light off
     this.video.srcObject = null;
     this.workspace.cancel();                        // drop any unfinished gesture
+    this.endPeace();
     this.mode = this.smooth = null;
     this.lastTime = -1;
     [...this.dots, ...this.links].forEach(el => el.style.display = 'none');
@@ -59,6 +65,13 @@ export class HandController {
     return [8, 12, 16, 20].every(tip => this.distance(h[tip], h[0]) < this.distance(h[tip - 2], h[0])) &&
       this.distance(h[8], h[0]) < this.distance(h[5], h[0]) * 1.2;
   }
+  // Index and middle finger up and apart, the other two folded
+  isPeace(h) {
+    const reach = i => this.distance(h[i], h[0]);
+    return [8, 12].every(tip => reach(tip) > reach(tip - 2) * 1.1) && [16, 20].every(tip => reach(tip) < reach(tip - 2)) &&
+      this.distance(h[8], h[12]) > this.distance(h[0], h[9]) * 0.25 && this.pinch(h) > 0.5;
+  }
+  peacePoint(h) { return this.screenPoint({ x: (h[8].x + h[12].x) / 2, y: (h[8].y + h[12].y) / 2 }); }
   pinchPoint(h) {
     return this.screenPoint({ x: (h[4].x + h[8].x) / 2, y: (h[4].y + h[8].y) / 2 });
   }
@@ -73,6 +86,8 @@ export class HandController {
 
   // ---- Deciding what to do ----
   update(hands) {
+    const peace = !this.mode && hands.find(h => this.isPeace(h));
+    if (peace || this.peace) return this.holdPeace(peace);
     const limit = this.mode === 'frame' ? 0.6 : 0.4;
     const twoFists = this.mode !== 'frame' && hands.length === 2 && hands.every(h => this.isFist(h));
     if (twoFists) this.zoomHands(hands);
@@ -88,6 +103,34 @@ export class HandController {
       this.mode = this.smooth = null;
       this.cursor.style.display = 'none';
     }
+  }
+  // Holding a peace sign over a table for a moment flips it, once
+  holdPeace(h) {
+    this.peace ??= { lost: 0, progress: 0 };
+    const p = this.peace, now = performance.now();
+    if (!h) {
+      if (++p.lost <= 5) return;                       // the camera can miss a few frames
+      this.endPeace();
+      if (p.done) this.mode = 'wait';                  // so closing your hand doesn't grab the table
+      return;
+    }
+    p.lost = 0;
+    p.hand = h;
+    p.point = this.peacePoint(h);
+    this.smooth = null;
+    if (p.done) return;
+    const name = this.workspace.aim(p.point);
+    if (name !== p.name) Object.assign(p, { name, since: now });
+    p.progress = name ? Math.min(1, (now - p.since) / 500) : 0;
+    if (p.progress < 1) return;
+    p.done = true;
+    this.workspace.aim(null);
+    this.workspace.flip(name);
+  }
+  endPeace() {
+    this.peace = null;
+    this.workspace.aim(null);
+    this.ring.style.display = 'none';
   }
   twoHands(hands) {
     const [a, b] = hands.map(h => this.pinchPoint(h));
@@ -132,7 +175,7 @@ export class HandController {
       this.lost = 0;
       this.workspace.move(point);
     } else if (this.mode) {
-      if (++this.lost > 3) { this.workspace.release(point); this.mode = null; }
+      if (++this.lost > 3) { this.workspace.release(point, this.mode === 'pinch'); this.mode = null; }
     } else if (seen) {
       this.mode = seen;
       this.lost = 0;
@@ -143,11 +186,21 @@ export class HandController {
   }
   drawDots(hands) {
     this.cursor.style.display = 'none';       // the dots replace the old cursor
+    if (this.peace?.point) {
+      const { point, progress, done } = this.peace;
+      Object.assign(this.ring.style, { display: 'block', left: point.x + 'px', top: point.y + 'px',
+        background: done ? '#3ddc97' : `conic-gradient(#ffd166 ${progress * 360}deg, #ffffff55 0)` });
+    }
     const oneHanded = !['frame', 'zoom', 'wait'].includes(this.mode);
     this.dots.forEach((dot, i) => {
       const hand = hands[i];
       const line = this.links[i];
       if (!hand) { dot.style.display = line.style.display = 'none'; return; }
+      if (hand === this.peace?.hand) {                 // a peace sign points with its two fingertips
+        line.style.display = 'none';
+        Object.assign(dot.style, { display: 'block', left: this.peace.point.x + 'px', top: this.peace.point.y + 'px', background: '#ffd166' });
+        return;
+      }
       // The first hand's dot is exactly where its pinch lands
       const p = i === 0 && oneHanded && this.smooth ? this.smooth : this.pinchPoint(hand);
       const color = this.isFist(hand) ? '#4cc9f0' : this.pinch(hand) < 0.4 ? '#3ddc97' : '#ff5c8a';

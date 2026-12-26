@@ -67,10 +67,10 @@
     <button data-pick="mono" title="Black and white" aria-label="Black and white"></button>
   </div>
   <div id="sync" role="status"><span id="sync-icon"></span><span id="sync-text"></span></div>
-  <textarea id="sql" spellcheck="false" aria-label="SQL">CREATE TABLE students (
+  <div id="editor"><pre id="sql-colors" aria-hidden="true"></pre><textarea id="sql" spellcheck="false" autocapitalize="off" aria-label="SQL">CREATE TABLE students (
   id INTEGER PRIMARY KEY,
   name TEXT NOT NULL
-);</textarea>
+);</textarea></div>
   <button id="run">Run SQL (Ctrl + Enter)</button>
   <div id="message" role="status">Loading database...</div>
 </aside>

@@ -117,14 +117,15 @@ export class Workspace {
       this.updateCard(d.name);
     } else this.preview(rect(d.start, point));
   }
-  release(point) {
+  // canFlip: whether letting go without moving counts as a click
+  release(point, canFlip = true) {
     const d = this.drag;
     if (!d) return;
     const still = Math.hypot(point.x - d.start.x, point.y - d.start.y) < 6;
     if (still && (d.kind === 'move' || d.kind === 'link')) {      // a click, not a drag
       const name = d.name ?? d.from.table;
       if (d.kind === 'move') { this.boxes[name] = d.origin; this.updateCard(name); }
-      this.flip(name);
+      if (canFlip) this.flip(name);
     } else if (d.kind === 'move' && this.overTrash(point)) {
       this.boxes[d.name] = d.origin;          // stays put if the delete is refused
       this.deleteTable(d.name);
@@ -265,6 +266,12 @@ export class Workspace {
     box.flipped = !box.flipped;
     if (box.flipped) this.placeBack(card);
     card.classList.toggle('flipped', box.flipped);
+  }
+  // Highlights the table under a point and returns its name. No point: clears the highlight.
+  aim(point) {
+    const card = point && document.elementFromPoint(point.x, point.y)?.closest('.table');
+    this.world.querySelectorAll('.table').forEach(c => c.classList.toggle('aimed', c === card));
+    return card?.dataset.name;
   }
   // The back is wider than the front, so slide it sideways if a panel would cover it
   placeBack(card) {
