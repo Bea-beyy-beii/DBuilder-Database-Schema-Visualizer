@@ -1,8 +1,7 @@
-import { MemoryProjects } from './projects.js';
 import { supabase } from './supabase.js';
 
 export const account = {
-  connected: false,             // change to true once Supabase is connected
+  connected: true,             
 
   // Returns { username, email }, or null if the user must confirm their email first
   async signUp({ username, email, password }) {
@@ -42,7 +41,6 @@ export const account = {
 
 // The projects of the logged-in user. See takeSnapshot() in projects.js for what a snapshot holds.
 export class SavedProjects {
-  snapshots = new Map();      // temporary, replaced in task 4
 
   // Returns [{ id, name }, ...], newest first
   async list() {
@@ -65,6 +63,43 @@ export class SavedProjects {
     return { id: data.project_id, name: data.project_name };
   }
 
-  async load(id) { return this.snapshots.get(id) ?? { tables: [], boxes: {}, rows: {} }; }
-  async save(id, snapshot) { this.snapshots.set(id, snapshot); }
+  async load(id) {
+    const { data, error } = await supabase
+      .from('schema_tables')
+      .select(`table_name, position_x, position_y, width, height, note,
+        fields (field_id, field_name, field_type, is_pk, is_not_null, fk_referenced_field_id)`)
+      .eq('project_id', id)
+      .order('table_id')
+      .order('field_id', { referencedTable: 'fields' });
+    if (error) throw new Error(error.message);
+
+    // Look up any field by its ID, to turn foreign keys back into names
+    const targets = {};
+    for (const t of data)
+      for (const f of t.fields) targets[f.field_id] = { table: t.table_name, to: f.field_name };
+
+    const tables = data.map(t => ({
+      name: t.table_name,
+      columns: t.fields.map(f => ({
+        name: f.field_name, type: f.field_type, pk: f.is_pk, notnull: f.is_not_null
+      })),
+      keys: t.fields
+        .filter(f => f.fk_referenced_field_id)
+        .map(f => ({ from: f.field_name, ...targets[f.fk_referenced_field_id] }))
+    }));
+
+    const boxes = {};
+    for (const t of data)
+      boxes[t.table_name] = { x: t.position_x, y: t.position_y, width: t.width, height: t.height, note: t.note };
+
+    return { tables, boxes, rows: {} };
+  }
+
+  async save(id, snapshot) {
+    const { error } = await supabase.rpc('save_project', {
+      p_project_id: id,
+      p_snapshot: snapshot
+    });
+    if (error) throw new Error(error.message);
+  }
 }
