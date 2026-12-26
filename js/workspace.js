@@ -37,11 +37,11 @@ export class Workspace {
   }
   markChanged() { this.onChange(); }
   // Replaces everything on screen with a saved project
-  async load(snapshot) {
-    if (!this.database) throw new Error('No database is loaded yet.');
+  async load(snapshot, database = this.database) {
+    if (!database) throw new Error('No database is loaded yet.');
     this.seen.clear();
-    await copyDatabase(new SnapshotSource(snapshot), this.database);
-    await this.use(this.database);
+    await copyDatabase(new SnapshotSource(snapshot), database);
+    await this.use(database);
   }
   async use(database) {
     this.cancel();

@@ -1,5 +1,6 @@
 // Projects: which one is open, saving it, and moving between them. No interface code in here.
 import { account, SavedProjects } from './backend.js';
+import { dialectOf } from './database.js';
 
 const EMPTY = { tables: [], boxes: {}, rows: {} };
 
@@ -23,22 +24,23 @@ export async function takeSnapshot(database) {
 }
 
 // Keeps projects until the page is refreshed. Used when nobody is logged in.
-// Keeps projects until the page is refreshed. Used when nobody is logged in.
 export class MemoryProjects {
   items = [];
-  async list() { return this.items.map(({ id, name }) => ({ id, name })); }
+  async list() { return this.items.map(({ id, name, engine }) => ({ id, name, engine })); }
   async create(name) {
-    const item = { id: crypto.randomUUID(), name, snapshot: EMPTY };
+    const item = { id: crypto.randomUUID(), name, engine: 'sqlite', snapshot: EMPTY };
     this.items.unshift(item);
-    return { id: item.id, name };
+    return { id: item.id, name, engine: item.engine };
   }
+  async setEngine(id, engine) { this.items.find(p => p.id === id).engine = engine; }
   async load(id) { return structuredClone(this.items.find(p => p.id === id).snapshot); }
   async save(id, snapshot) { this.items.find(p => p.id === id).snapshot = snapshot; }
 }
 
 export class ProjectManager {
-  constructor(workspace, onUpdate) {
-    Object.assign(this, { workspace, onUpdate, store: new MemoryProjects(), user: null,
+  // databaseFor(engine) returns that engine's database, loading it if needed
+  constructor(workspace, onUpdate, databaseFor) {
+    Object.assign(this, { workspace, onUpdate, databaseFor, store: new MemoryProjects(), user: null,
       projects: [], current: null, state: 'idle', dirty: false });
     this.queue = Promise.resolve();
   }
@@ -64,12 +66,21 @@ export class ProjectManager {
     this.dirty = false;
     try {
       await this.store.save(this.current.id, await takeSnapshot(this.workspace.database));
+      await this.keepEngine(this.current);
       if (!this.dirty) this.state = 'saved';        // nothing new changed meanwhile
     } catch (error) {
       this.dirty = true;
       this.state = 'failed';
       throw new Error('Could not save the project: ' + error.message);
     }
+  }
+
+  // Remembers the engine in use, so the project opens with it next time
+  async keepEngine(project) {
+    const engine = dialectOf(this.workspace.database);
+    if (!engine || project.engine === engine) return;
+    await this.store.setEngine(project.id, engine);
+    project.engine = engine;
   }
 
   // ---- Opening and creating ----
@@ -82,6 +93,7 @@ export class ProjectManager {
   async add(name) {
     const project = await this.store.create(name);
     this.projects = [project, ...this.projects];
+    await this.keepEngine(project);
     return project;
   }
   // Tables drawn before any project was open get a project of their own, so they are never lost
@@ -91,8 +103,9 @@ export class ProjectManager {
     this.dirty = true;
   }
   async show(snapshot, project) {
+    const database = project?.engine ? await this.databaseFor(project.engine) : this.workspace.database;
     this.current = null;               // if loading fails, nothing can be saved over a project
-        try { await this.workspace.load(snapshot); }
+    try { await this.workspace.load(snapshot, database); }
     catch (error) {
       await this.workspace.load(EMPTY);  // leave nothing behind that looks like unsaved tables
       throw error;
@@ -130,6 +143,8 @@ export class ProjectManager {
     for (const p of [...guestProjects].reverse()) {
       const copy = await saved.create(this.freeName(p.name, projects));
       await saved.save(copy.id, await guest.load(p.id));
+      await saved.setEngine(copy.id, p.engine);
+      copy.engine = p.engine;
       projects = [copy, ...projects];
       if (p.id === open?.id) current = copy;
     }
