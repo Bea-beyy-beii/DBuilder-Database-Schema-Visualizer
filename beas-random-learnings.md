@@ -101,7 +101,31 @@ So two users can both have a "School" project, but one user can't have two.
 
 Compare: `project_name varchar(30) unique` would let only **one** person in the whole app use the name "School".
 
-Good to know: `NULL` doesn't count as equal to another `NULL`, so rows with a `NULL` in one of the columns can repeat. Add `not null` to prevent that.
+### With three or more columns
+
+A row is rejected only when **every** column matches. So adding a column makes the rule *looser*, not stricter.
+
+```sql
+create table bookings (
+  id int primary key,
+  room varchar(20) not null,
+  day date not null,
+  time_slot varchar(20) not null,
+  unique (room, day, time_slot)
+);
+```
+
+Room A can be booked twice on the same day, but not for the same time slot.
+
+### In SQLite and MySQL
+
+The same `unique (...)` works inside `create table` in all three engines. Adding it **later** is different:
+
+- **PostgreSQL and MySQL:** `alter table bookings add unique (room, day, time_slot);`
+- **SQLite:** can't add it to an existing table, so make a unique index. This works in all three:
+  `create unique index one_booking on bookings (room, day, time_slot);`
+
+Good to know: `NULL` doesn't count as equal to another `NULL`, so rows with a `NULL` in one of the columns can repeat (in all three engines). Add `not null` to prevent that.
 
 ## `on delete cascade` vs `on delete set null`
 
