@@ -1,5 +1,5 @@
 // Starts everything and connects the mouse, buttons, panels, projects and camera
-import { SQLiteDatabase, PostgresDatabase, MySQLDatabase, copyDatabase } from './database.js';
+import { SQLiteDatabase, PostgresDatabase, MySQLDatabase, copyDatabase, dialectOf } from './database.js';
 import { Workspace } from './workspace.js';
 import { ProjectManager } from './projects.js';
 import { account } from './backend.js';
@@ -15,7 +15,7 @@ new SlidingPanel($('sidebar'), $('show-sidebar'), workspace);
 requestAnimationFrame(() => document.body.classList.add('ready'));    // animate only after the first draw
 
 // ---- Projects and account ----
-const manager = new ProjectManager(workspace, update);
+const manager = new ProjectManager(workspace, update, databaseFor);
 workspace.onChange = () => manager.changed();
 
 // Runs a project or account action and shows the result. Returns whether it worked.
@@ -54,6 +54,11 @@ function update() {
   $('sync').classList.toggle('syncing', Boolean(saving));
   $('sync').classList.toggle('unsaved', !saving && (!manager.current || manager.state === 'failed'));
   $('sync-text').textContent = syncText();
+  const engine = dialectOf(workspace.database);
+  buttons.forEach(b => {
+    b.classList.toggle('active', b.dataset.engine === engine);
+    b.setAttribute('aria-pressed', b.dataset.engine === engine);
+  });
 }
 
 // ---- Databases ----
@@ -62,20 +67,21 @@ const engines = { sqlite: SQLiteDatabase, postgres: PostgresDatabase, mysql: MyS
 const loaded = {};
 const buttons = [...document.querySelectorAll('[data-engine]')];
 
+async function databaseFor(name) {
+  if (!loaded[name]) workspace.say('Loading ' + name + '...');
+  return loaded[name] ??= await engines[name].create();
+}
 async function choose(name) {
   buttons.forEach(b => b.disabled = true);
   $('engines').classList.add('busy');
   workspace.say('Loading ' + name + '...');
   try {
     await manager.run(async () => {
-      loaded[name] ??= await engines[name].create();
-      const source = workspace.database, target = loaded[name];
-      if (source && source !== target) await copyDatabase(source, target);
+      const source = workspace.database, target = await databaseFor(name);
+      if (source === target) return;
+      if (source) await copyDatabase(source, target);
       await workspace.use(target);
-    });
-    buttons.forEach(b => {
-      b.classList.toggle('active', b.dataset.engine === name);
-      b.setAttribute('aria-pressed', b.dataset.engine === name);
+      manager.changed();                 // saves the engine and its column types
     });
     workspace.say('Now using ' + name + '.');
   } catch (error) {
